@@ -58,5 +58,6 @@ The app needs a Google OAuth web client ID. It is public by design, so it is not
 - `charts.js`: chart drawing.
 - `forms.js`: add and edit forms.
 - `views.js`: screen rendering.
-- `app.js`: app start and wiring.
+- `boot.js`: loads fresh files after an update, then starts `app.js`.
+- `app.js`: app state, events and wiring.
 - `config.js`: app settings, including the client ID.

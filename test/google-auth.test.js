@@ -183,3 +183,46 @@ test('the token is never logged, stored or exposed on the auth object', async (t
   }
   assert.deepEqual(seen, []);
 });
+
+function fakeStorage(initial = {}) {
+  const items = new Map(Object.entries(initial));
+  return {
+    items,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, value),
+    removeItem: (key) => items.delete(key),
+  };
+}
+
+test('with tab storage, a reload keeps the sign-in until the token expires', async () => {
+  let time = 0;
+  const storage = fakeStorage();
+  await authWith(undefined, { storage, now: () => time }).auth.signIn();
+  const reload = (options = {}) => createAuth({ clientId: 'client-1', storage, now: () => time, ...options });
+
+  assert.equal(reload().token(), TOKEN);
+  time = 3_540_000;
+  assert.equal(reload().valid(), false);
+  assert.equal(storage.items.size, 0);
+});
+
+test('sign-out and another client ID remove the kept token', async () => {
+  const storage = fakeStorage();
+  const { auth } = authWith(undefined, { storage });
+  await auth.signIn();
+  auth.signOut();
+  assert.equal(storage.items.size, 0);
+  assert.equal(createAuth({ clientId: 'client-1', storage }).valid(), false);
+
+  await auth.signIn();
+  assert.equal(createAuth({ clientId: 'client-2', storage }).valid(), false);
+  assert.equal(storage.items.size, 0);
+});
+
+test('broken or blocked tab storage never stops the sign-in', async () => {
+  assert.equal(createAuth({ clientId: 'client-1', storage: fakeStorage({ 'taka-khata-session': '{oops' }) }).valid(), false);
+  const blocked = () => { throw new Error('blocked'); };
+  const { auth } = authWith(undefined, { storage: { getItem: blocked, setItem: blocked, removeItem: blocked } });
+  await auth.signIn();
+  assert.equal(auth.token(), TOKEN);
+});

@@ -18,7 +18,7 @@ Taka Khata is a small personal money app in Bangla and English.
 
 - Your data is stored only in your own Google Sheet, named `Taka Khata`.
 - The only Google scope is `https://www.googleapis.com/auth/drive.file`. The app can only see files it created.
-- The access token is kept in a JavaScript variable in memory only. It is never saved to localStorage, sessionStorage, the URL or the console. After a reload you sign in again.
+- The access token is kept for the open tab only (`sessionStorage`), for about an hour, so a reload keeps you signed in. It is never saved to localStorage, the URL or the console. Closing the tab or signing out removes it.
 - localStorage holds only language, theme, client ID and an account email hint.
 - Nothing financial is stored in this repository.
 

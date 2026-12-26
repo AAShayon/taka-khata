@@ -1,7 +1,9 @@
-// Google sign-in (PRD sections 4 and 6). The access token lives only in the closure below.
+// Google sign-in (PRD sections 4 and 6). The access token lives in the closure below and, so that a
+// reload keeps the sign-in, in the storage passed in: this tab's sessionStorage, never localStorage.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const EARLY_MS = 60_000;
+const STORAGE_KEY = 'taka-khata-session';
 
 const POPUP_ERRORS = {
   popup_failed_to_open: 'The Google sign-in window was blocked',
@@ -27,9 +29,32 @@ function loadGoogleScript() {
 }
 
 // `now` returns milliseconds, like Date.now.
-export function createAuth({ clientId, hint, loadScript = loadGoogleScript, now = Date.now }) {
+export function createAuth({ clientId, hint, loadScript = loadGoogleScript, now = Date.now, storage = null }) {
   let accessToken = '';
   let expiresAt = 0;
+
+  // Storage may be blocked or hold something else; signing in works without it.
+  function remember() {
+    try { storage?.setItem(STORAGE_KEY, JSON.stringify({ clientId, accessToken, expiresAt })); } catch { /* memory only */ }
+  }
+
+  function forget() {
+    accessToken = '';
+    expiresAt = 0;
+    try { storage?.removeItem(STORAGE_KEY); } catch { /* nothing was kept */ }
+  }
+
+  function restore() {
+    try {
+      const saved = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null');
+      if (!saved) return;
+      const usable = saved.clientId === clientId && typeof saved.accessToken === 'string'
+        && Number.isFinite(saved.expiresAt) && now() < saved.expiresAt - EARLY_MS;
+      if (usable) ({ accessToken, expiresAt } = saved);
+      else forget();
+    } catch { forget(); }
+  }
+  restore();
 
   const oauth2 = () => globalThis.google?.accounts?.oauth2;
   const valid = () => accessToken !== '' && now() < expiresAt - EARLY_MS;
@@ -83,6 +108,7 @@ export function createAuth({ clientId, hint, loadScript = loadGoogleScript, now 
       }
       accessToken = response.access_token;
       expiresAt = now() + Number(response.expires_in) * 1000;
+      remember();
     },
 
     token() {
@@ -93,9 +119,6 @@ export function createAuth({ clientId, hint, loadScript = loadGoogleScript, now 
     valid,
 
     // Forgets the token. The permission itself stays, so the next sign-in finds the same sheet.
-    signOut() {
-      accessToken = '';
-      expiresAt = 0;
-    },
+    signOut: forget,
   };
 }

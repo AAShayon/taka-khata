@@ -1,5 +1,6 @@
 // Starts the app: state, routes, events, sign-in and saving. Screens are in views.js, dialogs in forms.js.
-// The Google token stays inside auth. localStorage holds only: lang, theme, clientId, email.
+// The Google token stays inside auth, which keeps it for this tab only (sessionStorage).
+// localStorage holds only: lang, theme, clientId, email.
 import { CLIENT_ID } from './config.js';
 import { todayDhaka, addMonths } from './dates.js';
 import { monthPlan } from './calc.js';
@@ -200,8 +201,20 @@ function accept(data) {
   clearError();
 }
 
+function tabStorage() {
+  try { return window.sessionStorage; } catch { return null; }
+}
+
 function newAuth() {
-  return state.clientId ? createAuth({ clientId: state.clientId, hint: readLocal('email') }) : null;
+  return state.clientId
+    ? createAuth({ clientId: state.clientId, hint: readLocal('email'), storage: tabStorage() })
+    : null;
+}
+
+// Google refused: forget the token, so that a reload does not try it again.
+function refuseToken() {
+  mustSignIn = true;
+  auth?.signOut();
 }
 
 function endSession() {
@@ -209,8 +222,7 @@ function endSession() {
   mustSignIn = false;
   setupIds = [];
   store = null;
-  // signOut may return a promise or nothing; the token is forgotten either way.
-  Promise.resolve().then(auth?.signOut?.bind(auth)).catch(() => {});
+  auth?.signOut(); // before the next newAuth(), which would pick the kept token up again
   Object.assign(state, EMPTY_SESSION);
   clearError();
   hideToast();
@@ -252,14 +264,14 @@ async function openLedger({ ask, toHome }) {
     if (state.data) showToast(t('common.loading'), true);
     draw();
     await signedIn;
-    const next = ask ? createSheetsStore({ getToken: () => auth.token() }) : store;
+    const next = ask || !store ? createSheetsStore({ getToken: () => auth.token() }) : store;
     const data = await next.load();
     store = next;
     if (ask) setupIds = [];
     accept(data);
     if (toHome) history.replaceState(null, '', '#home');
   } catch (error) {
-    if (error?.code === 'auth') mustSignIn = true;
+    if (error?.code === 'auth') refuseToken();
     showError(error);
   } finally {
     state.busy = false;
@@ -334,7 +346,7 @@ async function change(work, message, { onScreen = false } = {}) {
     clearError();
     showToast(t(message));
   } catch (error) {
-    if (error?.code === 'auth') mustSignIn = true;
+    if (error?.code === 'auth') refuseToken();
     throw error;
   } finally {
     // Also after a failure: part of the work may have been saved.
@@ -515,7 +527,11 @@ function start() {
   document.addEventListener('submit', onSubmit);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('hashchange', onRoute);
-  onRoute();
+  if (auth?.valid() && location.hash !== '#demo') {
+    // Still signed in after a reload.
+    openLedger({ ask: false, toHome: false });
+    fetchEmail();
+  } else onRoute();
 }
 
 // Inside another site's frame nothing is shown.

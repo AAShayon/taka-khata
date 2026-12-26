@@ -99,8 +99,8 @@ Spending 710 today: leftToday = -210, remaining = 9,790, tomorrowLimit = floor(9
 
 Rules:
 - Only scope: `https://www.googleapis.com/auth/drive.file`. No client secret anywhere.
-- The access token lives in a JavaScript variable only. A reload needs one tap to sign in again. Never in localStorage, sessionStorage, URL or console.
-- No financial data in browser storage or in the repository. localStorage may hold only: language, theme, client ID, account email hint.
+- The access token (valid for about an hour) lives in memory and in this tab's `sessionStorage`, so a reload keeps the sign-in. It is gone when the tab closes, on sign-out, or when Google refuses it. Never in localStorage, the URL or the console. Accepted risk: someone holding the unlocked device with the tab open can see the ledger until the token expires.
+- No financial data in any browser storage or in the repository. localStorage may hold only: language, theme, client ID, account email hint.
 - Anyone else who signs in gets a sheet of their own, never this user's.
 - Strict CSP in a meta tag, no inline script or style, no third-party code except `https://accounts.google.com/gsi/client`, loaded only when Google sign-in is used.
 - Every value shown is HTML-escaped. Sheet writes use `RAW`, so text such as `=IMPORTXML(...)` never becomes a formula.
